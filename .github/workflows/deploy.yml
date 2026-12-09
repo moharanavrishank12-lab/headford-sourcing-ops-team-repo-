@@ -1,0 +1,96 @@
+name: Deploy
+
+# HeadFord Ops TEST copy: goes up by itself every time "Ops checks" passes on main.
+# LIVE site: only when Jiten presses "Run workflow" and picks "live".
+# Server details live in GitHub > Settings > Environments (test / live) as secrets:
+#   SSH_HOST, SSH_USER, SSH_PASSWORD  (Cloudways > Application > Access Details > Application Credentials; SFTP only)
+#   ENV_FILE                           (the whole private .env file, pasted as it is)
+on:
+  workflow_run:
+    workflows: ["Ops checks"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Where to send this version"
+        type: choice
+        options: [test, live]
+        default: test
+
+concurrency:
+  group: deploy-${{ github.event.inputs.target || 'test' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ github.event.inputs.target || 'test' }}
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSHPASS: ${{ secrets.SSH_PASSWORD }}
+      ENV_FILE: ${{ secrets.ENV_FILE }}
+    steps:
+      - name: Server details present?
+        id: ready
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSHPASS" ] || [ -z "$ENV_FILE" ]; then
+            echo "::notice::Server secrets are not set for this environment yet. Nothing was sent."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Live only from a version that passed the checks
+        if: steps.ready.outputs.ok == 'true' && github.event.inputs.target == 'live'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          ok=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=$sha&status=success" --jq '[.workflow_runs[] | select(.name=="Ops checks")] | length')
+          if [ "$ok" = "0" ]; then echo "::error::This version has no green 'Ops checks' run. Not sending it live."; exit 1; fi
+
+      - name: Prepare files
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y lftp > /dev/null
+          printf '%s\n' "$ENV_FILE" > .env
+          grep -q '^APP_KEY=base64:' .env || { echo "::error::ENV_FILE has no APP_KEY"; exit 1; }
+          cp .htaccess.root .htaccess
+
+      - name: Send changed files to the server (SFTP)
+        if: steps.ready.outputs.ok == 'true'
+        run: python3 .github/deploy_sftp.py
+
+      - name: Update database and caches
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          url=$(grep '^APP_URL=' .env | cut -d= -f2- | tr -d '"' | tr -d '\r' | sed 's#/*$##')
+          pw=$(grep '^STAGING_PASSWORD=' .env | cut -d= -f2- | tr -d '"' | tr -d '\r')
+          key=$(grep '^APP_KEY=' .env | cut -d= -f2- | tr -d '"' | tr -d '\r')
+          token=$(python3 -c "import hmac,hashlib,base64,sys; k=sys.argv[1]; k=base64.b64decode(k[7:]) if k.startswith('base64:') else k.encode(); print(hmac.new(k,b'headford-deploy-finish',hashlib.sha256).hexdigest())" "$key")
+          auth=""; [ -n "$pw" ] && auth="-u headford:$pw"
+          code=$(curl -s -o finish.json -w '%{http_code}' $auth -X POST -H "X-Deploy-Token: $token" -H "Accept: application/json" --data "version=${GITHUB_SHA}" "$url/deploy/finish")
+          echo "finish -> $code"; cat finish.json | head -c 2000; echo
+          [ "$code" = "200" ] || { echo "::error::Finishing step answered $code. Check that APP_URL in ENV_FILE is the app address and the webroot is right."; exit 1; }
+
+      - name: Check the site answers
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          url=$(grep '^APP_URL=' .env | cut -d= -f2- | tr -d '"' | tr -d '\r' | sed 's#/*$##')
+          pw=$(grep '^STAGING_PASSWORD=' .env | cut -d= -f2- | tr -d '"' | tr -d '\r')
+          auth=""; [ -n "$pw" ] && auth="-u headford:$pw"
+          for p in /up /login; do
+            code=$(curl -s -o page.html -w '%{http_code}' -H "Cache-Control: no-cache" $auth "$url$p?nocache=$GITHUB_RUN_ID")
+            echo "$p -> $code"; [ "$code" = "200" ] || { echo "::error::$p answered $code"; exit 1; }
+            [ "$p" = "/up" ] || grep -q 'HeadFord' page.html || { echo "::error::$p is not HeadFord Ops (another page is being served)"; exit 1; }
+          done
+          echo "::notice::Deployed to $url"

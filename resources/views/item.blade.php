@@ -1,0 +1,41 @@
+@extends('layouts.app')
+@section('title', $item->title)
+@section('content')
+<div class="page-head"><div><a class="small" href="{{ route('items', ['team' => $item->team]) }}">&larr; {{ \App\Models\TeamItem::TEAMS[$item->team][0] }} work</a><h1>{{ $item->title }}</h1>
+  <p class="muted" style="margin:6px 0 0">{{ \App\Models\TeamItem::TYPES[$item->type] }} &middot; <span class="badge badge-grey">{{ $item->label() }}</span>@if ($item->score !== null) &middot; score {{ $item->score }}/10 @endif &middot; added {{ $item->created_at->setTimezone('Asia/Kolkata')->format('d M Y') }}</p></div></div>
+
+<div class="grid grid-2" style="align-items:start">
+<div class="card">
+  <h3 style="margin-top:0">What the team found</h3>
+  <dl class="kv">
+    @foreach (['city' => 'City', 'state' => 'State', 'category' => 'Category', 'website' => 'Website', 'source_url' => 'Where found', 'public_email' => 'Public email', 'public_contact' => 'Public contact', 'gstin_check' => 'GSTIN check', 'why_fit' => 'Why it fits', 'invite_code' => 'Invite link code', 'search_phrase' => 'Search phrase', 'meta_description' => 'Google description', 'slug' => 'Web address', 'notes' => 'Notes', 'last_action' => 'Last action'] as $k => $l)
+      @if ($item->d($k) !== '')
+        <dt>{{ $l }}</dt><dd>@if (in_array($k, ['website', 'source_url']) && preg_match('#^https?://#i', $item->d($k)))<a href="{{ $item->d($k) }}" target="_blank" rel="noopener nofollow">{{ \Illuminate\Support\Str::limit($item->d($k), 70) }}</a>@else{{ $item->d($k) }}@endif</dd>
+      @endif
+    @endforeach
+  </dl>
+  @if ($item->d('sources') !== '')<h4>Sources</h4><div class="prose small">{{ \App\Support\Md::html($item->d('sources')) }}</div>@endif
+</div>
+
+<form method="post" action="{{ route('decide', $item) }}" class="card form">
+  @csrf
+  <h3 style="margin-top:0">Your decision</h3>
+  @if ($item->type !== 'guide')
+    <div><label for="email_subject">Email subject</label><input id="email_subject" name="email_subject" type="text" maxlength="300" value="{{ old('email_subject', $item->d('email_subject')) }}"></div>
+    <div><label for="email_body">Email text (edit freely before approving)</label><textarea id="email_body" name="email_body" style="min-height:220px">{{ old('email_body', $item->d('email_body')) }}</textarea></div>
+  @else
+    <div><label for="body">Guide text</label><textarea id="body" name="body" class="md-input" style="min-height:380px;font-family:ui-monospace,Consolas,monospace;font-size:14px">{{ old('body', $item->d('body')) }}</textarea></div>
+  @endif
+  <div><label for="jiten_note">Note for the team (why, what to change; they learn from this)</label><input id="jiten_note" name="jiten_note" type="text" maxlength="500" value="{{ old('jiten_note', $item->jiten_note) }}" placeholder="e.g. too long, mention MOQ"></div>
+  <div><label for="status">Status</label>
+    <select id="status" name="status">
+      @foreach (['approved', 'rejected', 'sent', 'replied', 'registered', 'published', 'do_not_contact', 'draft_ready', 'found'] as $s)<option value="{{ $s }}" @selected($item->status === $s)>{{ \App\Models\TeamItem::LABELS[$s] }}</option>@endforeach
+    </select></div>
+  <div class="btn-row"><button class="btn btn-primary" type="submit">Save decision</button></div>
+</form>
+</div>
+@if ($item->type === 'guide')
+  <form method="post" action="{{ route('toblog', $item) }}" style="margin-top:14px" data-confirm="Copy this guide into Blog as a draft?">@csrf<button class="btn btn-dark" type="submit">Send to website as a blog draft</button></form>
+  <div class="card prose" style="margin-top:14px;max-width:820px"><h3>Preview</h3>{{ \App\Support\Md::html($item->d('body')) }}</div>
+@endif
+@endsection

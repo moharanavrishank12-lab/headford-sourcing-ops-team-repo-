@@ -1,0 +1,62 @@
+name: Ops checks
+
+# Runs on every push. HeadFord Ops goes to the cloud only when this is green.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, sqlite3, pdo_sqlite, mbstring, intl, zip
+          coverage: none
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python tools for the tests
+        run: pip install pillow
+
+      - name: Every PHP file has valid syntax
+        run: find app bootstrap config database routes -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Test settings
+        run: |
+          cp tests/e2e/env.ci .env
+          touch database/database.sqlite
+          php artisan key:generate --force
+          mkdir -p storage/framework/{cache/data,sessions,views} storage/logs
+
+      - name: Every page template compiles
+        run: php artisan view:cache && php artisan route:list > /dev/null && php artisan view:clear
+
+      - name: Start the website
+        run: |
+          bash tests/e2e/reset.sh
+          php artisan serve --port=8124 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8124/up > /dev/null && break; sleep 1; done
+
+      - name: End-to-end tests (login, 2-step, team API, decisions, brain)
+        run: python3 tests/e2e/ops_e2e.py
+
+      - name: No errors in the log
+        run: |
+          if grep -E "\.(ERROR|CRITICAL|EMERGENCY):" storage/logs/laravel.log | grep -v "login failed" | grep -v "2-step code failed"; then echo "Errors found in laravel.log"; exit 1; fi
+
+      - name: Upload the log if something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            storage/logs/laravel.log
+            /tmp/serve.log
