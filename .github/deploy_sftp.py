@@ -12,7 +12,7 @@ SKIP = [".git/*", ".github/*", "tests/*", "node_modules/*", "database/*.sqlite",
 
 def lftp(cmds, check=True):
     # Password goes through the LFTP_PASSWORD environment variable, never on a command line.
-    script = "set sftp:auto-confirm yes; set net:max-retries 3; set net:timeout 30; set cmd:fail-exit yes; " \
+    script = "set sftp:auto-confirm yes; set net:max-retries 8; set net:timeout 45; set net:reconnect-interval-base 5; set net:reconnect-interval-max 30; set sftp:max-packets-in-flight 16; set cmd:fail-exit yes; " \
              f"open --env-password -u {USER} sftp://{HOST}; " + cmds
     r = subprocess.run(["lftp", "-c", script], capture_output=True, text=True, env={**os.environ, "LFTP_PASSWORD": os.environ["SSHPASS"]})
     if check and r.returncode != 0:
@@ -43,7 +43,7 @@ if changed:
     for p in changed:
         os.makedirs(os.path.dirname(os.path.join("_upload", p)) or "_upload", exist_ok=True)
         shutil.copy2(p, os.path.join("_upload", p))
-    lftp(f"mirror -R --no-perms --parallel=8 _upload/ {REMOTE}/")
+    lftp(f"mirror -R --no-perms --parallel=4 _upload/ {REMOTE}/")
     shutil.rmtree("_upload")
 for i in range(0, len(removed), 200):
     lftp("; ".join(f'rm -f "{REMOTE}/{p}"' for p in removed[i:i + 200]), check=False)
