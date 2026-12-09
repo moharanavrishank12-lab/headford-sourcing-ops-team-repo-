@@ -39,7 +39,7 @@ jobs:
       - name: Every page template compiles
         run: php artisan view:cache && php artisan route:list > /dev/null && php artisan view:clear
 
-      - name: Start the website
+      - name: Start HeadFord Ops
         run: |
           bash tests/e2e/reset.sh
           php artisan serve --port=8124 > /tmp/serve.log 2>&1 &

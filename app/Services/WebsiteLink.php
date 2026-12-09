@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * The only connection between HeadFord Ops and the website: HTTPS + the website's secret token.
@@ -22,17 +23,25 @@ class WebsiteLink
             return null;
         }
 
+        // A website that is down is shown on the dashboard, not treated as an error here; retried after 2 minutes.
+        if (Cache::has('website.down')) {
+            return null;
+        }
+
         return Cache::remember('website.numbers', 600, function () {
             try {
                 $r = Http::withToken(config('ops.website_token'))->acceptJson()->timeout(15)->get(config('ops.website_url') . '/team-report');
-
-                return $r->successful() ? $r->json() : null;
+                if ($r->successful()) {
+                    return $r->json();
+                }
+                Log::warning('Website numbers: HTTP ' . $r->status());
             } catch (\Throwable $e) {
-                report($e);
-
-                return null;
+                Log::warning('Website numbers: ' . $e->getMessage());
             }
-        });
+            Cache::put('website.down', true, 120);
+
+            return null;
+        }) ?: null;
     }
 
     /** Returns [ok, message or admin link]. */
@@ -44,7 +53,7 @@ class WebsiteLink
         try {
             $r = Http::withToken(config('ops.website_token'))->acceptJson()->timeout(20)->post(config('ops.website_url') . '/api/ops/blog-draft', $post);
         } catch (\Throwable $e) {
-            report($e);
+            Log::warning('Blog draft to website failed: ' . $e->getMessage());
 
             return [false, 'Could not reach the website.'];
         }
