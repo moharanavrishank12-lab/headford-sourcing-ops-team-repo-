@@ -34,6 +34,20 @@
   <div class="btn-row"><button class="btn btn-primary" type="submit">Save decision</button></div>
 </form>
 </div>
+@if ($item->team === 'scout' && $item->type === 'factory')
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin-top:0">On the website</h3>
+    @if ($item->website_url)
+      <p>Listed on the website as a <b>pending, hidden</b> factory. Check its documents there and approve it to make it live.</p>
+      <p><a class="btn btn-dark" href="{{ $item->website_url }}" target="_blank" rel="noopener">Open in website Admin &rsaquo; Factories</a></p>
+    @elseif (in_array($item->status, \App\Services\FactorySync::SKIP, true))
+      <p class="muted">Not sent to the website ({{ $item->label() }}).</p>
+    @else
+      <p class="muted">Factories with a score of {{ \App\Services\FactorySync::MIN_SCORE }}+ go to the website by themselves. You can send this one now.</p>
+      <form method="post" action="{{ route('towebsite', $item) }}" data-confirm="List this factory on the website as pending (hidden until you approve it there)?">@csrf<button class="btn btn-dark" type="submit">List on website as pending</button></form>
+    @endif
+  </div>
+@endif
 @if ($item->type === 'guide')
   <form method="post" action="{{ route('toblog', $item) }}" style="margin-top:14px" data-confirm="Copy this guide into Blog as a draft?">@csrf<button class="btn btn-dark" type="submit">Send to website as a blog draft</button></form>
   <div class="card prose" style="margin-top:14px;max-width:820px"><h3>Preview</h3>{{ \App\Support\Md::html($item->d('body')) }}</div>

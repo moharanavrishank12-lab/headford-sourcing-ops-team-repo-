@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * The only connection between HeadFord Ops and the website: HTTPS + the website's secret token.
- * Ops can read the website's daily numbers and send a guide as a BLOG DRAFT. Nothing else.
+ * Ops can read the website's daily numbers, send a guide as a BLOG DRAFT and send a Factory Scout find
+ * as a hidden PENDING factory listing (Jiten verifies and approves it on the website). Nothing else.
  */
 class WebsiteLink
 {
@@ -54,6 +55,23 @@ class WebsiteLink
             $r = Http::withToken(config('ops.website_token'))->acceptJson()->timeout(20)->post(config('ops.website_url') . '/api/ops/blog-draft', $post);
         } catch (\Throwable $e) {
             Log::warning('Blog draft to website failed: ' . $e->getMessage());
+
+            return [false, 'Could not reach the website.'];
+        }
+
+        return $r->successful() ? [true, (string) $r->json('edit_url')] : [false, 'The website said: ' . $r->status() . ' ' . mb_substr((string) $r->json('message'), 0, 200)];
+    }
+
+    /** Returns [ok, admin link on the website or the reason it failed]. */
+    public static function sendFactory(array $factory): array
+    {
+        if (! self::configured()) {
+            return [false, 'The website link is not set up (WEBSITE_URL / WEBSITE_TOKEN).'];
+        }
+        try {
+            $r = Http::withToken(config('ops.website_token'))->acceptJson()->timeout(20)->post(config('ops.website_url') . '/api/ops/factory-draft', $factory);
+        } catch (\Throwable $e) {
+            Log::warning('Factory to website failed: ' . $e->getMessage());
 
             return [false, 'Could not reach the website.'];
         }

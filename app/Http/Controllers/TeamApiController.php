@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\TeamItem;
 use App\Models\TeamNote;
 use App\Models\TeamRun;
+use App\Services\FactorySync;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -100,7 +101,18 @@ class TeamApiController extends Controller
             }
         });
 
-        return response()->json(['ok' => true, 'created' => $created, 'updated' => $updated, 'unchanged_jiten_decided' => $kept]);
+        // Factory Scout finds (score 6+) go to the website as hidden, pending listings for Jiten to approve.
+        $website = $in['team'] === 'scout' ? FactorySync::run() : null;
+
+        return response()->json(['ok' => true, 'created' => $created, 'updated' => $updated, 'unchanged_jiten_decided' => $kept] + ($website ? ['website' => $website] : []));
+    }
+
+    /** Sends any Factory Scout finds that are not on the website yet (score 6+, not rejected). */
+    public function syncFactories(Request $request)
+    {
+        $this->auth($request);
+
+        return response()->json(['ok' => true, 'website' => FactorySync::run(), 'still_waiting' => FactorySync::waiting()->count()]);
     }
 
     public function addNotes(Request $request, string $kind)

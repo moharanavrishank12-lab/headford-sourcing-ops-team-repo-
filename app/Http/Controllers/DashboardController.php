@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\FactorySync;
 use App\Services\WebsiteLink;
 use App\Models\TeamItem;
 use App\Models\TeamNote;
@@ -91,6 +92,18 @@ class DashboardController extends Controller
         $item->update(['status' => 'approved', 'decided_at' => now(), 'jiten_note' => 'Sent to the website as a blog draft']);
 
         return back()->with('ok', 'Sent to the website as a blog DRAFT. Open it there, read it, then publish: ' . $msg);
+    }
+
+    public function toWebsite(TeamItem $item)
+    {
+        abort_unless($item->team === 'scout' && $item->type === 'factory', 404);
+        if ($item->website_url) {
+            return back()->with('ok', 'Already on the website: ' . $item->website_url);
+        }
+        [$ok, $msg] = FactorySync::send($item);
+
+        return $ok ? back()->with('ok', 'Listed on the website as a PENDING factory (hidden). Verify and approve it there: ' . $msg)
+            : back()->withErrors(['website' => $msg]);
     }
 
     public function brain()
