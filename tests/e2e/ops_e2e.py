@@ -112,6 +112,19 @@ if site:
     c, h, _ = req(a, "GET", "/work?team=scout"); fid = re.search(r'/work/(\d+)"><b>Unclear Mills', h).group(1)
     c, h, _ = req(a, "GET", f"/work/{fid}"); check("Waiting" in h, "Ops shows the website state")
     c, h, _ = req(a, "POST", f"/work/{fid}/website", {"_token": tok(h)}); check("is live on the website" in h, "Jiten can put one live with one click")
+    # SEO team: reads live search fields, its changes go live by themselves, Jiten can undo with one click
+    c, d = api("GET", "/api/teams/seo/fields"); check(c == 200 and "seo.calculator.title" in d.get("fields", {}), "SEO team reads the live search fields")
+    old = d["fields"]["seo.calculator.title"]["value"]
+    c, d = api("POST", "/api/teams/items", {"team": "seo", "items": [
+        {"type": "seo_change", "title": "Calculator title: lead with the search phrase", "status": "found", "data": {"field_key": "seo.calculator.title", "old_value": old, "new_value": "Landed cost calculator: India vs China", "reason": "main phrase first"}},
+        {"type": "seo_change", "title": "Bad: too long", "status": "found", "data": {"field_key": "seo.home.title", "old_value": "x", "new_value": "y" * 80, "reason": "test"}},
+        {"type": "seo_proposal", "title": "Add FAQ schema to how it works", "status": "draft_ready", "data": {"problem": "no FAQ schema", "fix": "add FAQPage", "impact": "rich result", "effort": "S"}}]})
+    w = d.get("website", {}); check(c == 200 and w.get("applied") == 1 and w.get("failed") == 1, "SEO change applied, bad one refused by the website")
+    c2, h2, _ = req(client(), "GET", W + "/landed-cost-calculator"); check("Landed cost calculator: India vs China" in h2, "SEO change is live on the website")
+    c, h, _ = req(a, "GET", "/work?team=seo"); sid = re.search(r'/work/(\d+)"><b>Calculator title', h).group(1)
+    c, h, _ = req(a, "GET", f"/work/{sid}"); check("Undo on website" in h, "Ops offers undo")
+    c, h, _ = req(a, "POST", f"/work/{sid}/seo-undo", {"_token": tok(h)}); check("Undone" in h, "Jiten undoes an SEO change with one click")
+    c2, h2, _ = req(client(), "GET", W + "/landed-cost-calculator"); check("Landed cost calculator: India vs China" not in h2, "old title is back after undo")
 else:
     print("skip: website not running, link checks skipped")
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\FactorySync;
+use App\Services\SeoSync;
 use App\Services\WebsiteLink;
 use App\Models\TeamItem;
 use App\Models\TeamNote;
@@ -101,6 +102,14 @@ class DashboardController extends Controller
 
         return $ok ? back()->with('ok', 'Factory is live on the website (public alias, no Verified badge until a visit).')
             : back()->withErrors(['website' => $msg]);
+    }
+
+    public function seoUndo(TeamItem $item)
+    {
+        abort_unless($item->team === 'seo' && $item->type === 'seo_change' && $item->website_state === 'applied', 404);
+        [$ok, $msg] = SeoSync::undo($item);
+
+        return $ok ? back()->with('ok', 'Undone: the website shows the old text again.') : back()->withErrors(['website' => $msg]);
     }
 
     public function brain()

@@ -78,4 +78,38 @@ class WebsiteLink
 
         return $r->successful() ? [true, (string) $r->json('edit_url')] : [false, 'The website said: ' . $r->status() . ' ' . mb_substr((string) $r->json('message'), 0, 200)];
     }
+
+    /** Returns [ok, ['rules' => ..., 'fields' => ...] or the reason it failed]. */
+    public static function seoFields(): array
+    {
+        if (! self::configured()) {
+            return [false, 'The website link is not set up (WEBSITE_URL / WEBSITE_TOKEN).'];
+        }
+        try {
+            $r = Http::withToken(config('ops.website_token'))->acceptJson()->timeout(20)->get(config('ops.website_url') . '/api/ops/seo-fields');
+        } catch (\Throwable $e) {
+            Log::warning('SEO fields from website failed: ' . $e->getMessage());
+
+            return [false, 'Could not reach the website.'];
+        }
+
+        return $r->successful() ? [true, ['rules' => $r->json('rules'), 'fields' => $r->json('fields')]] : [false, 'The website said: ' . $r->status()];
+    }
+
+    /** Returns [ok, message]. */
+    public static function seoChange(string $key, string $value, string $old, string $reason = ''): array
+    {
+        if (! self::configured()) {
+            return [false, 'The website link is not set up (WEBSITE_URL / WEBSITE_TOKEN).'];
+        }
+        try {
+            $r = Http::withToken(config('ops.website_token'))->acceptJson()->timeout(20)->post(config('ops.website_url') . '/api/ops/seo-fields', ['key' => $key, 'value' => $value, 'old_value' => $old, 'reason' => mb_substr($reason, 0, 300)]);
+        } catch (\Throwable $e) {
+            Log::warning('SEO change to website failed: ' . $e->getMessage());
+
+            return [false, 'Could not reach the website.'];
+        }
+
+        return $r->successful() ? [true, $r->json('changed') ? 'changed' : 'already so'] : [false, 'The website said: ' . $r->status() . ' ' . mb_substr((string) $r->json('message'), 0, 200)];
+    }
 }

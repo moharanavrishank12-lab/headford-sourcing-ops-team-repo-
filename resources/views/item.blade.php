@@ -54,6 +54,20 @@
     @endif
   </div>
 @endif
+@if ($item->type === 'seo_change')
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin-top:0">On the website</h3>
+    <p class="small"><b>Field:</b> {{ $item->d('field_key') }}</p>
+    <p class="small"><b>Before:</b> {{ $item->d('old_value') ?: '(empty)' }}</p>
+    <p class="small"><b>After:</b> {{ $item->d('new_value') }}</p>
+    @if ($item->website_state === 'applied')
+      <p><b>Live</b> on the website.</p>
+      <form method="post" action="{{ route('seoundo', $item) }}" data-confirm="Put the old text back on the website?">@csrf<button class="btn btn-ghost" type="submit">Undo on website</button></form>
+    @elseif ($item->website_state === 'undone')<p class="muted">Undone: the old text is back.</p>
+    @elseif ($item->website_state === 'refused')<p class="muted">The website refused this change (see notes).</p>
+    @else<p class="muted">Not applied yet.</p>@endif
+  </div>
+@endif
 @if ($item->type === 'guide')
   <form method="post" action="{{ route('toblog', $item) }}" style="margin-top:14px" data-confirm="Copy this guide into Blog as a draft?">@csrf<button class="btn btn-dark" type="submit">Send to website as a blog draft</button></form>
   <div class="card prose" style="margin-top:14px;max-width:820px"><h3>Preview</h3>{{ \App\Support\Md::html($item->d('body')) }}</div>

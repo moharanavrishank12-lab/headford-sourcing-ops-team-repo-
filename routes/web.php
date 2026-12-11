@@ -16,6 +16,7 @@ Route::prefix('api/teams')->middleware('throttle:teamapi')->controller(TeamApiCo
     Route::post('/review', 'review');
     Route::post('/runs', 'logRun');
     Route::get('/runs', 'runs');
+    Route::get('/seo/fields', 'seoFields');
     Route::post('/factories/sync', 'syncFactories');
 });
 Route::get('/robots.txt', fn () => response("User-agent: *\nDisallow: /\n", 200, ['Content-Type' => 'text/plain']));
@@ -41,6 +42,7 @@ Route::middleware(['auth', 'ops.admin'])->group(function () {
         Route::post('/work/{item}', 'decide')->name('decide');
         Route::post('/work/{item}/blog', 'toBlog')->name('toblog');
         Route::post('/work/{item}/website', 'toWebsite')->name('towebsite');
+        Route::post('/work/{item}/seo-undo', 'seoUndo')->name('seoundo');
         Route::get('/brain', 'brain')->name('brain');
         Route::post('/brain', 'saveNote')->name('note.store');
         Route::post('/brain/{note}', 'saveNote')->name('note.update');

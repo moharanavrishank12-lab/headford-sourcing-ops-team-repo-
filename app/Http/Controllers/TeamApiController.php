@@ -6,6 +6,7 @@ use App\Models\TeamItem;
 use App\Models\TeamNote;
 use App\Models\TeamRun;
 use App\Services\FactorySync;
+use App\Services\SeoSync;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -20,7 +21,8 @@ use Illuminate\Validation\Rule;
 class TeamApiController extends Controller
 {
     private const DATA_KEYS = ['city', 'state', 'category', 'source_url', 'public_email', 'public_contact', 'website', 'gstin_check', 'stage_fit', 'stage_reason', 'invite_code',
-        'why_fit', 'email_subject', 'email_body', 'search_phrase', 'meta_description', 'slug', 'body', 'sources', 'notes', 'last_action'];
+        'why_fit', 'email_subject', 'email_body', 'search_phrase', 'meta_description', 'slug', 'body', 'sources', 'notes', 'last_action',
+        'field_key', 'old_value', 'new_value', 'reason', 'page_url', 'problem', 'fix', 'impact', 'effort', 'evidence'];
 
     private function auth(Request $request): void
     {
@@ -102,7 +104,7 @@ class TeamApiController extends Controller
         });
 
         // Factory Scout finds (score 6+) go to the website as hidden, pending listings for Jiten to approve.
-        $website = $in['team'] === 'scout' ? FactorySync::run() : null;
+        $website = match ($in['team']) { 'scout' => FactorySync::run(), 'seo' => SeoSync::run(), default => null };
 
         return response()->json(['ok' => true, 'created' => $created, 'updated' => $updated, 'unchanged_jiten_decided' => $kept] + ($website ? ['website' => $website] : []));
     }
@@ -160,5 +162,14 @@ class TeamApiController extends Controller
             ->latest()->take($in['limit'] ?? 50)->get(['team', 'summary', 'needs_jiten', 'numbers', 'created_at']);
 
         return response()->json(['ok' => true, 'runs' => $runs]);
+    }
+
+    /** SEO team: the search titles/descriptions it may change, with their live values (read from the website). */
+    public function seoFields(Request $request)
+    {
+        $this->auth($request);
+        [$ok, $data] = \App\Services\WebsiteLink::seoFields();
+
+        return $ok ? response()->json(['ok' => true] + $data) : response()->json(['ok' => false, 'message' => $data], 502);
     }
 }

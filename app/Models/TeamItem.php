@@ -15,9 +15,10 @@ class TeamItem extends Model
         'sales' => ['Sales', 'Finds US brands and drafts first emails'],
         'marketing' => ['Marketing', 'Writes SEO guides for the blog'],
         'tech' => ['Tech', 'Checks GitHub, deploys and Autopilot'],
+        'seo' => ['SEO team', 'Checks the website\'s on-page SEO, keeps up with Google changes and fixes search titles and descriptions'],
         'coach' => ['Coach', 'Sunday review of the brain'],
     ];
-    public const TYPES = ['factory' => 'Factory', 'buyer' => 'US brand', 'guide' => 'Guide'];
+    public const TYPES = ['factory' => 'Factory', 'buyer' => 'US brand', 'guide' => 'Guide', 'seo_change' => 'SEO change', 'seo_proposal' => 'SEO proposal'];
 
     // AI may only set these. Jiten's decisions (approved, rejected, sent...) are never overwritten by AI.
     public const AI_STATUSES = ['found', 'draft_ready', 'not_fit', 'no_reply'];
