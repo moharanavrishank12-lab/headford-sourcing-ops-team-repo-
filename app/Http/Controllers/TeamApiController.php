@@ -150,4 +150,15 @@ class TeamApiController extends Controller
 
         return response()->json(['ok' => true]);
     }
+
+    /** The daily log, newest first (for the daily report to Jiten). */
+    public function runs(Request $request)
+    {
+        $this->auth($request);
+        $in = $request->validate(['since' => 'nullable|date', 'limit' => 'nullable|integer|min:1|max:200']);
+        $runs = TeamRun::when($in['since'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', $d))
+            ->latest()->take($in['limit'] ?? 50)->get(['team', 'summary', 'needs_jiten', 'numbers', 'created_at']);
+
+        return response()->json(['ok' => true, 'runs' => $runs]);
+    }
 }

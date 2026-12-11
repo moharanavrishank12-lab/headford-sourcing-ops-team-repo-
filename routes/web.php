@@ -15,6 +15,7 @@ Route::prefix('api/teams')->middleware('throttle:teamapi')->controller(TeamApiCo
     Route::post('/notes/{kind}', 'addNotes')->where('kind', 'learnings|suggestions');
     Route::post('/review', 'review');
     Route::post('/runs', 'logRun');
+    Route::get('/runs', 'runs');
     Route::post('/factories/sync', 'syncFactories');
 });
 Route::get('/robots.txt', fn () => response("User-agent: *\nDisallow: /\n", 200, ['Content-Type' => 'text/plain']));

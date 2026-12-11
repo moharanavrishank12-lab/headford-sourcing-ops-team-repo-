@@ -83,6 +83,7 @@ c, h, _ = req(a, "GET", "/brain"); check("CLE directory gave real factories" in 
 rid = re.findall(r'action="http://127\.0\.0\.1:8124/brain/(\d+)"', h)[0]
 c, d = api("POST", "/api/teams/review", {"team": "scout", "remove_ids": [int(rid)]}); check(d.get("removed") == 0, "AI can never remove Jiten's rules")
 c, d = api("POST", "/api/teams/runs", {"team": "scout", "summary": "researched 1", "needs_jiten": "approve 1 invite"})
+c, d = api("GET", "/api/teams/runs?limit=5"); check(c == 200 and d["runs"] and d["runs"][0]["team"] == "scout", "daily log can be read for the daily report")
 c, h, _ = req(a, "GET", "/"); check("approve 1 invite" in h, "dashboard shows what needs Jiten")
 
 # Link to the website (only if the website test server is running)
