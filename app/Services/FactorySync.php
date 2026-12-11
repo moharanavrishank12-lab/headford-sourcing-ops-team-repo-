@@ -6,30 +6,61 @@ use App\Models\TeamItem;
 use Illuminate\Support\Str;
 
 /**
- * Every factory the Factory Scout finds with a score of 6 or more is listed on the website as a hidden,
- * PENDING factory (Admin > Factories). Jiten checks the documents there and approves it; only then is it live.
- * Factories Jiten rejected here, or marked not a fit / do not contact, are never sent.
+ * Factory Scout finds go to the website by themselves (Jiten's rule: a factory that meets HFS's criteria
+ * goes live without waiting for anyone). What each one gets:
+ *  - live:    Jiten approved it here, OR the Scout judged it a "go" for HFS's current stage, it scored 6+
+ *             and shows a valid GSTIN. Live = listed under a public alias, WITHOUT the Verified badge
+ *             (that still needs a factory visit).
+ *  - reject:  Jiten rejected it / marked not a fit / do not contact / "too big", or the Scout judged it "no".
+ *  - pending: score 6+ but not a clear go yet (waits on the website, hidden).
+ * The website only ever changes factories the Scout listed that are still pending, so nothing Jiten or a
+ * factory decided on the website is overwritten.
  */
 class FactorySync
 {
     public const MIN_SCORE = 6;
     public const SKIP = ['rejected', 'do_not_contact', 'not_fit'];
 
-    public static function waiting()
+    public static function decision(TeamItem $item): ?string
     {
-        return TeamItem::where('team', 'scout')->where('type', 'factory')->whereNull('website_url')
-            ->where('score', '>=', self::MIN_SCORE)->whereNotIn('status', self::SKIP);
+        if (in_array($item->status, self::SKIP, true) || str_contains(mb_strtolower((string) $item->jiten_note), 'too big')) {
+            return 'reject';
+        }
+        if ($item->status === 'approved') {
+            return 'live';
+        }
+        $fit = mb_strtolower(trim($item->d('stage_fit')));
+        if ($fit === 'no') {
+            return 'reject';
+        }
+        if (($item->score ?? 0) < self::MIN_SCORE) {
+            return null;
+        }
+
+        return $fit === 'go' && self::gstinFrom($item->d('gstin_check')) !== '' ? 'live' : 'pending';
     }
 
-    /** Returns ['sent' => n, 'failed' => n, 'error' => last reason or null]. */
-    public static function run(int $limit = 30): array
+    /** Finds whose website state is not what it should be (never sent, or the decision changed). */
+    public static function waiting()
     {
-        $sent = $failed = 0;
+        return TeamItem::where('team', 'scout')->where('type', 'factory')->orderBy('id')->get()
+            ->filter(function (TeamItem $i) {
+                $want = self::decision($i);
+
+                return $want !== null && $want !== $i->website_state;
+            })->values();
+    }
+
+    /** Returns ['sent' => n, 'live' => n, 'failed' => n, 'error' => last reason or null]. */
+    public static function run(int $limit = 60): array
+    {
+        $sent = $live = $failed = 0;
         $error = null;
-        foreach (self::waiting()->orderBy('id')->limit($limit)->get() as $item) {
+        foreach (self::waiting()->take($limit) as $item) {
             [$ok, $msg] = self::send($item);
             if ($ok) {
                 $sent++;
+                $live += $item->website_state === 'live' ? 1 : 0;
             } else {
                 $failed++;
                 $error = $msg;
@@ -39,12 +70,17 @@ class FactorySync
             }
         }
 
-        return ['sent' => $sent, 'failed' => $failed, 'error' => $error];
+        return ['sent' => $sent, 'live' => $live, 'failed' => $failed, 'error' => $error];
     }
 
-    public static function send(TeamItem $item): array
+    public static function send(TeamItem $item, ?string $decision = null): array
     {
-        $about = trim($item->d('notes'));
+        $decision ??= self::decision($item) ?? 'pending';
+        $notes = trim(implode("\n", array_filter([
+            $item->d('stage_reason') !== '' ? 'Why (HFS stage fit: ' . $item->d('stage_fit') . '): ' . $item->d('stage_reason') : null,
+            $item->d('notes'),
+            $item->jiten_note ? 'Jiten in Ops: ' . $item->jiten_note : null,
+        ])));
         [$ok, $msg] = WebsiteLink::sendFactory([
             'name' => Str::limit($item->title, 160, ''),
             'city' => Str::limit($item->d('city'), 80, ''),
@@ -54,18 +90,19 @@ class FactorySync
             'gstin' => self::gstinFrom($item->d('gstin_check')),
             'public_email' => Str::limit($item->d('public_email'), 160, ''),
             'source_url' => Str::limit($item->d('source_url'), 500, ''),
-            'notes' => Str::limit($about, 2000, ''),
+            'notes' => Str::limit($notes, 2000, ''),
             'score' => $item->score,
             'ops_ref' => $item->id,
+            'decision' => $decision,
         ]);
         if ($ok) {
-            $item->forceFill(['website_url' => Str::limit($msg, 300, '')])->saveQuietly();
+            $item->forceFill(['website_url' => $msg !== '' ? Str::limit($msg, 300, '') : $item->website_url, 'website_state' => $decision])->saveQuietly();
         }
 
         return [$ok, $msg];
     }
 
-    private static function gstinFrom(string $text): string
+    public static function gstinFrom(string $text): string
     {
         return preg_match('/\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b/i', $text, $m) ? strtoupper($m[1]) : '';
     }

@@ -35,16 +35,22 @@
 </form>
 </div>
 @if ($item->team === 'scout' && $item->type === 'factory')
+  @php $want = \App\Services\FactorySync::decision($item); @endphp
   <div class="card" style="margin-top:14px">
     <h3 style="margin-top:0">On the website</h3>
-    @if ($item->website_url)
-      <p>Listed on the website as a <b>pending, hidden</b> factory. Check its documents there and approve it to make it live.</p>
-      <p><a class="btn btn-dark" href="{{ $item->website_url }}" target="_blank" rel="noopener">Open in website Admin &rsaquo; Factories</a></p>
-    @elseif (in_array($item->status, \App\Services\FactorySync::SKIP, true))
-      <p class="muted">Not sent to the website ({{ $item->label() }}).</p>
+    @if ($item->website_state === 'live')
+      <p><b>Live</b> on the website under a public alias (no Verified badge until a factory visit).</p>
+    @elseif ($item->website_state === 'pending')
+      <p><b>Waiting</b> on the website (hidden): not a clear fit for HFS yet.</p>
+    @elseif ($item->website_state === 'reject')
+      <p class="muted">Not listed: does not fit HFS now.</p>
     @else
-      <p class="muted">Factories with a score of {{ \App\Services\FactorySync::MIN_SCORE }}+ go to the website by themselves. You can send this one now.</p>
-      <form method="post" action="{{ route('towebsite', $item) }}" data-confirm="List this factory on the website as pending (hidden until you approve it there)?">@csrf<button class="btn btn-dark" type="submit">List on website as pending</button></form>
+      <p class="muted">Not on the website yet.</p>
+    @endif
+    @if ($item->d('stage_reason') !== '')<p class="small">Scout's view ({{ $item->d('stage_fit') }}): {{ $item->d('stage_reason') }}</p>@endif
+    @if ($item->website_url)<p><a class="btn btn-ghost" href="{{ $item->website_url }}" target="_blank" rel="noopener">Open in website Admin</a></p>@endif
+    @if ($item->website_state !== 'live' && $want !== 'reject')
+      <form method="post" action="{{ route('towebsite', $item) }}" data-confirm="Put this factory live on the website now?">@csrf<button class="btn btn-dark" type="submit">Put live on website</button></form>
     @endif
   </div>
 @endif

@@ -97,12 +97,9 @@ class DashboardController extends Controller
     public function toWebsite(TeamItem $item)
     {
         abort_unless($item->team === 'scout' && $item->type === 'factory', 404);
-        if ($item->website_url) {
-            return back()->with('ok', 'Already on the website: ' . $item->website_url);
-        }
-        [$ok, $msg] = FactorySync::send($item);
+        [$ok, $msg] = FactorySync::send($item, 'live');
 
-        return $ok ? back()->with('ok', 'Listed on the website as a PENDING factory (hidden). Verify and approve it there: ' . $msg)
+        return $ok ? back()->with('ok', 'Factory is live on the website (public alias, no Verified badge until a visit).')
             : back()->withErrors(['website' => $msg]);
     }
 

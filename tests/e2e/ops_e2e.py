@@ -99,15 +99,18 @@ if site:
     c, h, _ = req(a, "POST", f"/work/{gid}/blog", {"_token": tok(h)})
     check("blog DRAFT" in h, "guide sent to the website as a blog draft")
     c2, h2, _ = req(client(), "GET", W + "/blog/block-print-cushion-cover-supplier"); check(c2 == 404, "draft not public on the website")
-    # Factory Scout finds (score 6+) go to the website as hidden pending listings by themselves
+    # Factory Scout finds go to the website by themselves: fit = live, unclear = pending (hidden), no fit = never listed
     c, d = api("POST", "/api/teams/items", {"team": "scout", "items": [
-        {"type": "factory", "title": "Ops Link Leathers", "status": "draft_ready", "score": 8, "data": {"city": "Agra", "state": "Uttar Pradesh", "category": "leather wallets", "gstin_check": "09AABPU3355R1ZY looks valid", "public_email": "info@example.com", "source_url": "https://example.com/a"}},
+        {"type": "factory", "title": "Ops Link Leathers", "status": "found", "score": 8, "data": {"city": "Agra", "state": "Uttar Pradesh", "category": "leather wallets", "gstin_check": "09AABPU3355R1ZY looks valid", "stage_fit": "go", "stage_reason": "small exporter to USA"}},
+        {"type": "factory", "title": "Unclear Mills", "status": "found", "score": 7, "data": {"city": "Jaipur", "category": "cushion covers", "stage_fit": "later"}},
+        {"type": "factory", "title": "Chemical Traders", "status": "found", "score": 7, "data": {"city": "Kanpur", "stage_fit": "no", "stage_reason": "sells chemicals"}},
         {"type": "factory", "title": "Low Score Traders", "status": "found", "score": 3, "data": {"city": "Agra"}}]})
-    check(c == 200 and d.get("website", {}).get("sent") == 1, "scout find with score 6+ listed on the website by itself")
-    c, d = api("POST", "/api/teams/factories/sync", {}); check(c == 200 and d["website"]["sent"] == 0, "a factory is never listed twice")
-    c, h, _ = req(a, "GET", "/work?team=scout"); fid = re.search(r'/work/(\d+)"><b>Ops Link Leathers', h).group(1)
-    c, h, _ = req(a, "GET", f"/work/{fid}"); check("Open in website Admin" in h, "Ops shows the website link for a listed factory")
-    c2, h2, _ = req(client(), "GET", W + "/factories"); check("Ops Link Leathers" not in h2, "listed factory stays hidden until approved on the website")
+    w = d.get("website", {}); check(c == 200 and w.get("sent", 0) >= 3 and w.get("live") == 1 and w.get("failed") == 0, "scout finds sent: fit live, unclear pending, no-fit kept off")
+    c, d = api("POST", "/api/teams/factories/sync", {}); check(c == 200 and d["website"]["sent"] == 0, "nothing is sent twice")
+    c2, h2, _ = req(client(), "GET", W + "/factories"); check("Ops Link Leathers" not in h2 and "factory, Agra" in h2, "live factory is public under its alias, real name hidden")
+    c, h, _ = req(a, "GET", "/work?team=scout"); fid = re.search(r'/work/(\d+)"><b>Unclear Mills', h).group(1)
+    c, h, _ = req(a, "GET", f"/work/{fid}"); check("Waiting" in h, "Ops shows the website state")
+    c, h, _ = req(a, "POST", f"/work/{fid}/website", {"_token": tok(h)}); check("is live on the website" in h, "Jiten can put one live with one click")
 else:
     print("skip: website not running, link checks skipped")
 

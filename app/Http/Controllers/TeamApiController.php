@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
  */
 class TeamApiController extends Controller
 {
-    private const DATA_KEYS = ['city', 'state', 'category', 'source_url', 'public_email', 'public_contact', 'website', 'gstin_check', 'invite_code',
+    private const DATA_KEYS = ['city', 'state', 'category', 'source_url', 'public_email', 'public_contact', 'website', 'gstin_check', 'stage_fit', 'stage_reason', 'invite_code',
         'why_fit', 'email_subject', 'email_body', 'search_phrase', 'meta_description', 'slug', 'body', 'sources', 'notes', 'last_action'];
 
     private function auth(Request $request): void

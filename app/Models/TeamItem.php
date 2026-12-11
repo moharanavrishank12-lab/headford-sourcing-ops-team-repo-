@@ -7,11 +7,11 @@ use Illuminate\Support\Str;
 
 class TeamItem extends Model
 {
-    protected $fillable = ['team', 'type', 'ukey', 'title', 'status', 'score', 'data', 'jiten_note', 'decided_at', 'website_url'];
+    protected $fillable = ['team', 'type', 'ukey', 'title', 'status', 'score', 'data', 'jiten_note', 'decided_at', 'website_url', 'website_state'];
     protected $casts = ['data' => 'array', 'decided_at' => 'datetime'];
 
     public const TEAMS = [
-        'scout' => ['Factory Scout', 'Finds Indian factories and lists them on the website for your approval'],
+        'scout' => ['Factory Scout', 'Finds Indian factories; the ones that fit HFS go live on the website by themselves'],
         'sales' => ['Sales', 'Finds US brands and drafts first emails'],
         'marketing' => ['Marketing', 'Writes SEO guides for the blog'],
         'tech' => ['Tech', 'Checks GitHub, deploys and Autopilot'],
